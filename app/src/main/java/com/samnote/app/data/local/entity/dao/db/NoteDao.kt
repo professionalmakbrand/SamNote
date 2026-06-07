@@ -32,6 +32,10 @@ interface NoteDao {
     @Update
     suspend fun updateNote(note: NoteEntity)
 
+    @Query("UPDATE notes SET folder = :newFolder WHERE folder = :oldFolder")
+    suspend fun updateNotesFolder(oldFolder: String, newFolder: String)
+
     @Delete
     suspend fun deleteNote(note: NoteEntity)
 }
+

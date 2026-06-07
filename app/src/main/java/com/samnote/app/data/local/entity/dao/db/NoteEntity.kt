@@ -38,5 +38,8 @@ data class NoteEntity(
     // PDF Attachment (imported file)
     // We will copy PDFs into app storage and store path here.
     val pdfFilePath: String? = null,
-    val pdfPageCount: Int? = null
+    val pdfPageCount: Int? = null,
+
+    // Image Attachment
+    val imageFilePath: String? = null
 )

@@ -13,7 +13,7 @@ import com.samnote.app.data.local.entity.NoteEntity
  */
 @Database(
     entities = [NoteEntity::class],
-    version = 1,
+    version = 2,
     exportSchema = false
 )
 abstract class SamNoteDatabase : RoomDatabase() {
@@ -30,7 +30,9 @@ abstract class SamNoteDatabase : RoomDatabase() {
                     context.applicationContext,
                     SamNoteDatabase::class.java,
                     "sam_note_db"
-                ).build()
+                )
+                .fallbackToDestructiveMigration()
+                .build()
                 INSTANCE = instance
                 instance
             }
