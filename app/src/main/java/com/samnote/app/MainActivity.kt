@@ -23,6 +23,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -44,12 +45,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
@@ -149,10 +152,8 @@ fun SamNoteApp(viewModel: NotesViewModel) {
                         e.printStackTrace()
                     }
 
-                    viewModel.saveNote(
+                    val importedNote = viewModel.importPdf(
                         title = "Imported PDF",
-                        content = "This note has an attached PDF document.",
-                        drawingData = null,
                         folder = if (currentFolder == "All") "Personal" else currentFolder,
                         pdfFilePath = localPath,
                         pdfPageCount = pageCount
@@ -721,7 +722,8 @@ fun NotesListSection(
                                     note = note,
                                     onClick = { onNoteClick(note) },
                                     onDeleteClick = { onDeleteClick(note) },
-                                    onPinClick = { onPinClick(note) }
+                                    onPinClick = { onPinClick(note) },
+                                    isGrid = true
                                 )
                             }
                             if (regularNotes.isNotEmpty()) {
@@ -750,7 +752,8 @@ fun NotesListSection(
                                     note = note,
                                     onClick = { onNoteClick(note) },
                                     onDeleteClick = { onDeleteClick(note) },
-                                    onPinClick = { onPinClick(note) }
+                                    onPinClick = { onPinClick(note) },
+                                    isGrid = true
                                 )
                             }
                         }
@@ -1056,7 +1059,8 @@ fun NoteCardItem(
     note: NoteEntity,
     onClick: () -> Unit,
     onDeleteClick: () -> Unit,
-    onPinClick: () -> Unit
+    onPinClick: () -> Unit,
+    isGrid: Boolean = false
 ) {
     val dateText = remember(note.updatedAt) {
         val format = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
@@ -1066,6 +1070,7 @@ fun NoteCardItem(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .then(if (isGrid) Modifier.height(160.dp) else Modifier)
             .clickable(onClick = onClick)
             .shadow(1.dp, RoundedCornerShape(16.dp)),
         shape = RoundedCornerShape(16.dp),
@@ -1073,41 +1078,52 @@ fun NoteCardItem(
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
     ) {
         Row(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .padding(16.dp)
+                .then(if (isGrid) Modifier.fillMaxHeight() else Modifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = if (note.title.isBlank()) "(Untitled)" else note.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = if (note.title.isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f) else MaterialTheme.colorScheme.onSurface
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false)
-                    )
-                    if (note.hasDrawing) {
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Icon(
-                            imageVector = Icons.Outlined.Edit,
-                            contentDescription = "Has Stylus Drawing",
-                            tint = SamNoteOrange,
-                            modifier = Modifier.size(14.dp)
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .then(if (isGrid) Modifier.fillMaxHeight() else Modifier),
+                verticalArrangement = if (isGrid) Arrangement.SpaceBetween else Arrangement.Top
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            text = if (note.title.isBlank()) "(Untitled)" else note.title,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = if (note.title.isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f) else MaterialTheme.colorScheme.onSurface
+                            ),
+                            maxLines = if (isGrid) Int.MAX_VALUE else 1,
+                            overflow = if (isGrid) TextOverflow.Clip else TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        if (note.hasDrawing) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(
+                                imageVector = Icons.Outlined.Edit,
+                                contentDescription = "Has Stylus Drawing",
+                                tint = SamNoteOrange,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    if (note.content.isNotBlank()) {
+                        Text(
+                            text = note.content.trim(),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = if (isGrid) 2 else 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                if (note.content.isNotBlank()) {
-                    Text(
-                        text = note.content.trim(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
                 }
                 Text(
                     text = dateText,
@@ -1118,20 +1134,42 @@ fun NoteCardItem(
 
             Spacer(modifier = Modifier.width(8.dp))
 
-            IconButton(onClick = onPinClick) {
-                Icon(
-                    imageVector = if (note.isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                    contentDescription = if (note.isPinned) "Unpin" else "Pin",
-                    tint = if (note.isPinned) SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                )
-            }
-
-            IconButton(onClick = onDeleteClick) {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = "Delete note",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                )
+            if (isGrid) {
+                Column(
+                    modifier = Modifier.fillMaxHeight(),
+                    verticalArrangement = Arrangement.SpaceBetween,
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    IconButton(onClick = onPinClick) {
+                        Icon(
+                            imageVector = if (note.isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                            contentDescription = if (note.isPinned) "Unpin" else "Pin",
+                            tint = if (note.isPinned) SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                        )
+                    }
+                    IconButton(onClick = onDeleteClick) {
+                        Icon(
+                            imageVector = Icons.Outlined.Delete,
+                            contentDescription = "Delete note",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                        )
+                    }
+                }
+            } else {
+                IconButton(onClick = onPinClick) {
+                    Icon(
+                        imageVector = if (note.isPinned) Icons.Filled.Star else Icons.Outlined.StarBorder,
+                        contentDescription = if (note.isPinned) "Unpin" else "Pin",
+                        tint = if (note.isPinned) SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                    )
+                }
+                IconButton(onClick = onDeleteClick) {
+                    Icon(
+                        imageVector = Icons.Outlined.Delete,
+                        contentDescription = "Delete note",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                    )
+                }
             }
         }
     }
@@ -1148,10 +1186,16 @@ fun PdfPageImage(pdfPath: String, pageIndex: Int, modifier: Modifier = Modifier)
                 if (file.exists()) {
                     val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
                     val renderer = PdfRenderer(pfd)
-                    if (pageIndex < renderer.pageCount) {
+                    if (pageIndex >= 0 && pageIndex < renderer.pageCount) {
                         val page = renderer.openPage(pageIndex)
-                        val bmp = Bitmap.createBitmap(page.width, page.height, Bitmap.Config.ARGB_8888)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val density = context.resources.displayMetrics.density
+                        val scale = (density * 1.5f).coerceIn(2.5f, 4.0f)
+                        val destW = (page.width * scale).toInt()
+                        val destH = (page.height * scale).toInt()
+                        val bmp = Bitmap.createBitmap(destW, destH, Bitmap.Config.ARGB_8888)
+                        val matrix = android.graphics.Matrix()
+                        matrix.postScale(scale, scale)
+                        page.render(bmp, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
                         page.close()
                         bitmap = bmp
                     }
@@ -1254,23 +1298,23 @@ fun NoteEditorPane(
     // Palm Rejection state
     var isPalmRejectionEnabled by remember { mutableStateOf(true) }
 
-    var textBlocks by remember(note?.id) {
-        val initialText = note?.content ?: ""
-        val blocks = if (initialText.isBlank()) {
-            emptyList()
-        } else {
-            listOf(
-                TextBlock(
-                    id = 1L,
-                    x = 80f,
-                    y = 120f,
-                    rotation = 0f,
-                    text = initialText
-                )
-            )
-        }
-        mutableStateOf(blocks)
+    val parsedContent = remember(note?.id) {
+        deserializeNoteContent(note?.content, note?.pdfPageCount ?: 1, note?.pdfFilePath)
     }
+
+    var pageMetadataList by remember(note?.id) {
+        mutableStateOf(parsedContent.first)
+    }
+
+    var textBlocks by remember(note?.id) {
+        mutableStateOf(parsedContent.second)
+    }
+
+    var isPageOrganizerOpen by remember { mutableStateOf(false) }
+
+    var pdfPageWidth by remember(note?.id) { mutableStateOf(792f) }
+    var pdfPageHeight by remember(note?.id) { mutableStateOf(1120f) }
+
 
     var nextBlockId by remember(note?.id) {
         val maxId = textBlocks.maxOfOrNull { it.id } ?: 0L
@@ -1301,6 +1345,15 @@ fun NoteEditorPane(
     var currentHighlighterColor by remember { mutableStateOf(Color(0xFFFFF176)) }
     var currentHighlighterWidth by remember { mutableStateOf(16f) }
     val eraserWidth = 32f
+
+    var penColors by remember {
+        mutableStateOf(listOf(Color.Black, Color(0xFF2196F3), Color(0xFFF44336), Color(0xFF4CAF50), Color(0xFFFFA726)))
+    }
+    var highlighterColors by remember {
+        mutableStateOf(listOf(Color(0xFFFFF176), Color(0xFF81C784), Color(0xFFF06292), Color(0xFF64B5F6), Color(0xFFFFB74D)))
+    }
+    var previousTool by remember { mutableStateOf("pen") }
+    var eyedropperPos by remember { mutableStateOf<Offset?>(null) }
 
     // OnePlus Pen undo/redo history
     val undoHistory = remember(note?.id) { mutableStateListOf<List<ColoredStroke>>() }
@@ -1368,6 +1421,53 @@ fun NoteEditorPane(
     var zoomScale by remember { mutableStateOf(1.0f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
 
+    val configuration = LocalConfiguration.current
+    val screenWidthDp = configuration.screenWidthDp
+    val availableWidthDp = screenWidthDp - (if (isPhone) 16 else 32)
+    val fitScale = remember(pdfPageWidth, availableWidthDp) { availableWidthDp.toFloat() / pdfPageWidth }
+    val currentScale = fitScale * zoomScale
+
+    LaunchedEffect(notePdfPath) {
+        if (notePdfPath != null) {
+            kotlinx.coroutines.Dispatchers.IO.run {
+                try {
+                    val file = java.io.File(notePdfPath)
+                    if (file.exists()) {
+                        val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+                        val renderer = PdfRenderer(pfd)
+                        if (renderer.pageCount > 0) {
+                            val page = renderer.openPage(0)
+                            pdfPageWidth = page.width.toFloat()
+                            pdfPageHeight = page.height.toFloat()
+                            page.close()
+                        }
+                        renderer.close()
+                        pfd.close()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+            }
+        } else {
+            pdfPageWidth = 792f
+            pdfPageHeight = 1120f
+        }
+    }
+
+    LaunchedEffect(notePdfPageCount) {
+        if (pageMetadataList.size < notePdfPageCount) {
+            pageMetadataList = pageMetadataList + List(notePdfPageCount - pageMetadataList.size) { PageMetadata(pdfPath = notePdfPath, pdfPageIndex = pageMetadataList.size + it) }
+        } else if (pageMetadataList.size > notePdfPageCount) {
+            pageMetadataList = pageMetadataList.take(notePdfPageCount)
+        }
+    }
+
+    LaunchedEffect(pageMetadataList) {
+        if (notePdfPageCount != pageMetadataList.size) {
+            notePdfPageCount = pageMetadataList.size
+        }
+    }
+
     val saveImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("image/png")
     ) { uri ->
@@ -1384,7 +1484,8 @@ fun NoteEditorPane(
                             pageTemplate = pageTemplate,
                             imagePath = noteImagePath,
                             pdfPath = notePdfPath,
-                            pageCount = notePdfPageCount
+                            pageCount = notePdfPageCount,
+                            pageMetadataStr = serializePageMetadata(pageMetadataList)
                         )
                         bitmap.compress(Bitmap.CompressFormat.PNG, 100, outputStream)
                     }
@@ -1418,7 +1519,8 @@ fun NoteEditorPane(
                             imagePath = noteImagePath,
                             pdfPath = notePdfPath,
                             pageCount = notePdfPageCount,
-                            outputStream = outputStream
+                            outputStream = outputStream,
+                            pageMetadataStr = serializePageMetadata(pageMetadataList)
                         )
                     }
                     coroutineScope.launch {
@@ -1434,8 +1536,61 @@ fun NoteEditorPane(
         }
     }
 
+    val organizerImagePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val inputStream = context.contentResolver.openInputStream(uri)
+                val fileName = "organizer_img_${System.currentTimeMillis()}.jpg"
+                context.openFileOutput(fileName, Context.MODE_PRIVATE).use { outputStream ->
+                    inputStream?.copyTo(outputStream)
+                }
+                val localPath = context.getFileStreamPath(fileName).absolutePath
+                val newPage = PageMetadata(pdfPath = null, pdfPageIndex = -1, bgImagePath = localPath)
+                pageMetadataList = pageMetadataList + newPage
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
+    val organizerPdfPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                val inputStream = context.contentResolver.openInputStream(uri)
+                val fileName = "organizer_pdf_${System.currentTimeMillis()}.pdf"
+                context.openFileOutput(fileName, Context.MODE_PRIVATE).use { outputStream ->
+                    inputStream?.copyTo(outputStream)
+                }
+                val localPath = context.getFileStreamPath(fileName).absolutePath
+
+                var pageCount = 1
+                try {
+                    val parcelFileDescriptor = context.contentResolver.openFileDescriptor(uri, "r")
+                    if (parcelFileDescriptor != null) {
+                        val pdfRenderer = android.graphics.pdf.PdfRenderer(parcelFileDescriptor)
+                        pageCount = pdfRenderer.pageCount
+                        pdfRenderer.close()
+                    }
+                } catch (e: Exception) {
+                    e.printStackTrace()
+                }
+
+                val newPages = List(pageCount) { index ->
+                    PageMetadata(pdfPath = localPath, pdfPageIndex = index, bgImagePath = null)
+                }
+                pageMetadataList = pageMetadataList + newPages
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
+        }
+    }
+
     androidx.activity.compose.BackHandler {
-        val combinedText = textBlocks.joinToString("\n\n") { it.text }
+        val combinedText = serializeNoteContent(pageMetadataList, textBlocks)
         val drawingData = if (strokes.isEmpty()) null else strokesToString(strokes)
         prefs.edit().apply {
             putFloat("image_x_${note?.id ?: 0L}", imageX)
@@ -1565,7 +1720,7 @@ fun NoteEditorPane(
             verticalAlignment = Alignment.CenterVertically
         ) {
             IconButton(onClick = {
-                val combinedText = textBlocks.joinToString("\n\n") { it.text }
+                val noteContent = serializeNoteContent(pageMetadataList, textBlocks)
                 val drawingData = if (strokes.isEmpty()) null else strokesToString(strokes)
                 prefs.edit().apply {
                     putFloat("image_x_${note?.id ?: 0L}", imageX)
@@ -1573,7 +1728,7 @@ fun NoteEditorPane(
                     putFloat("image_w_${note?.id ?: 0L}", imageWidth)
                     putFloat("image_h_${note?.id ?: 0L}", imageHeight)
                 }.apply()
-                onSave(titleText, combinedText, drawingData, currentNoteFolder, notePdfPath, notePdfPageCount, noteImagePath)
+                onSave(titleText, noteContent, drawingData, currentNoteFolder, notePdfPath, notePdfPageCount, noteImagePath)
             }) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
@@ -1637,6 +1792,15 @@ fun NoteEditorPane(
                 }
             }
 
+            // Page Organizer Toggle
+            IconButton(onClick = { isPageOrganizerOpen = !isPageOrganizerOpen }) {
+                Icon(
+                    imageVector = Icons.Default.Layers,
+                    contentDescription = "Page Organizer",
+                    tint = if (isPageOrganizerOpen) SamNoteOrange else MaterialTheme.colorScheme.onBackground
+                )
+            }
+
             // Read/Edit switch
             IconButton(onClick = { isEditMode = !isEditMode }) {
                 Icon(
@@ -1672,7 +1836,8 @@ fun NoteEditorPane(
                                 pageTemplate = pageTemplate,
                                 imagePath = noteImagePath,
                                 pdfPath = notePdfPath,
-                                pageCount = notePdfPageCount
+                                pageCount = notePdfPageCount,
+                                pageMetadataStr = serializePageMetadata(pageMetadataList)
                             )
                         }
                     )
@@ -1689,7 +1854,8 @@ fun NoteEditorPane(
                                 pageTemplate = pageTemplate,
                                 imagePath = noteImagePath,
                                 pdfPath = notePdfPath,
-                                pageCount = notePdfPageCount
+                                pageCount = notePdfPageCount,
+                                pageMetadataStr = serializePageMetadata(pageMetadataList)
                             )
                         }
                     )
@@ -1755,7 +1921,7 @@ fun NoteEditorPane(
 
             Button(
                 onClick = {
-                    val combinedText = textBlocks.joinToString("\n\n") { it.text }
+                    val combinedText = serializeNoteContent(pageMetadataList, textBlocks)
                     val drawingData = if (strokes.isEmpty()) null else strokesToString(strokes)
                     prefs.edit().apply {
                         putFloat("image_x_${note?.id ?: 0L}", imageX)
@@ -1776,6 +1942,9 @@ fun NoteEditorPane(
             DockedDrawingToolbar(
                 activeTool = activeTool,
                 onToolSelected = { tool ->
+                    if (tool == "eyedropper" && activeTool != "eyedropper") {
+                        previousTool = activeTool
+                    }
                     activeTool = tool
                     if (tool != "keyboard") {
                         selectedBlockId = null
@@ -1835,7 +2004,9 @@ fun NoteEditorPane(
                     } else {
                         android.widget.Toast.makeText(context, "No handwriting strokes to convert", android.widget.Toast.LENGTH_SHORT).show()
                     }
-                }
+                },
+                penColors = penColors,
+                highlighterColors = highlighterColors
             )
         }
 
@@ -1957,19 +2128,18 @@ fun NoteEditorPane(
 
                     // Unified Page Layer: Pen writing + Text boxes + Background Templates
 
-                    // Auto-Add Page on Force Scroll at bottom
-                    LaunchedEffect(verticalScrollState.value, verticalScrollState.maxValue) {
-                        if (verticalScrollState.maxValue > 0 && verticalScrollState.value >= verticalScrollState.maxValue - 15) {
-                            notePdfPageCount += 1
-                        }
-                    }
 
-                    Box(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .weight(1f)
-                            .verticalScroll(verticalScrollState, enabled = !isCanvasLocked)
-                            .pointerInput(note?.id) {
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .fillMaxHeight()
+                                .verticalScroll(verticalScrollState, enabled = !isCanvasLocked)
+                                .pointerInput(note?.id) {
                                 awaitEachGesture {
                                     var zoomStarted = false
                                     var initialDistance = 0f
@@ -2020,21 +2190,15 @@ fun NoteEditorPane(
                                 panOffset = Offset.Zero
                             }
 
-                            val configuration = LocalConfiguration.current
-                            val screenWidthDp = configuration.screenWidthDp
-                            val availableWidthDp = screenWidthDp - (if (isPhone) 16 else 32)
-                            val fitScale = availableWidthDp.toFloat() / 792f
-                            val currentScale = fitScale * zoomScale
-
                             Box(
                                 modifier = Modifier
-                                    .width((792 * currentScale).dp)
-                                    .height((1120 * notePdfPageCount * currentScale).dp)
+                                    .width((pdfPageWidth * currentScale).dp)
+                                    .height((pdfPageHeight * notePdfPageCount * currentScale).dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .width(792.dp)
-                                        .height((1120 * notePdfPageCount).dp)
+                                        .width(pdfPageWidth.dp)
+                                        .height((pdfPageHeight * notePdfPageCount).dp)
                                         .graphicsLayer {
                                             scaleX = currentScale
                                             scaleY = currentScale
@@ -2050,8 +2214,8 @@ fun NoteEditorPane(
                                         for (pageIndex in 0 until notePdfPageCount) {
                                             Box(
                                                 modifier = Modifier
-                                                    .width(792.dp)
-                                                    .height(1120.dp)
+                                                    .width(pdfPageWidth.dp)
+                                                    .height(pdfPageHeight.dp)
                                             ) {
                                             // 1. Template drawings (lines / grids / dotted)
                                             Canvas(modifier = Modifier.fillMaxSize()) {
@@ -2109,17 +2273,24 @@ fun NoteEditorPane(
                                             }
 
                                             // 2. Render background PDF page if attached
-                                            notePdfPath?.let { path ->
-                                                PdfPageImage(
-                                                    pdfPath = path,
-                                                    pageIndex = pageIndex,
-                                                    modifier = Modifier.fillMaxSize()
-                                                )
+                                            val meta = pageMetadataList.getOrNull(pageIndex) ?: PageMetadata(pdfPath = notePdfPath, pdfPageIndex = pageIndex)
+                                            meta.pdfPath?.let { path ->
+                                                if (meta.pdfPageIndex >= 0) {
+                                                    PdfPageImage(
+                                                        pdfPath = path,
+                                                        pageIndex = meta.pdfPageIndex,
+                                                        modifier = Modifier.fillMaxSize()
+                                                    )
+                                                }
                                             }
 
-                                            // 3. Render background Image (on the first page)
-                                            if (pageIndex == 0) {
-                                                bgImageBitmap?.let {
+                                            // 3. Render background Image
+                                            val bgImgPath = meta.bgImagePath ?: (if (pageIndex == 0) noteImagePath else null)
+                                            bgImgPath?.let { path ->
+                                                val bmp = remember(path) {
+                                                    try { BitmapFactory.decodeFile(path) } catch (e: Exception) { null }
+                                                }
+                                                bmp?.let {
                                                     androidx.compose.foundation.Image(
                                                         bitmap = it.asImageBitmap(),
                                                         contentDescription = "Note background image",
@@ -2241,7 +2412,7 @@ fun NoteEditorPane(
                                                 }
                                                 
                                                 if (shouldDraw) {
-                                                    var currentOffset = down.position
+                                                    var currentOffset = down.position / density
                                                     if (activeTool == "pen") {
                                                         undoHistory.add(strokes.toList())
                                                         redoHistory.clear()
@@ -2292,8 +2463,10 @@ fun NoteEditorPane(
                                                             } else stroke
                                                         }
                                                     } else if (activeTool == "laser_pointer") {
-                                                        lassoPath = listOf(currentOffset)
-                                                    }
+                                                         lassoPath = listOf(currentOffset)
+                                                     } else if (activeTool == "eyedropper") {
+                                                         eyedropperPos = currentOffset
+                                                     }
                                                     
                                                     down.consume()
                                                     var dragSuccess = false
@@ -2316,11 +2489,11 @@ fun NoteEditorPane(
                                                                     }
                                                                     val newPos = change.position
                                                                     val dist = kotlin.math.hypot(newPos.x - lastPosition.x, newPos.y - lastPosition.y)
-                                                                    if (dist > 5f) {
+                                                                    if (dist > 20f * density) {
                                                                         stationaryTimeStart = now
                                                                         lastPosition = newPos
                                                                     }
-                                                                    currentOffset = newPos
+                                                                    currentOffset = newPos / density
                                                                     
                                                                     if (!holdTriggered) {
                                                                         currentStroke = currentStroke?.copy(
@@ -2344,7 +2517,8 @@ fun NoteEditorPane(
                                                         } else {
                                                             drag(down.id) { change ->
                                                                 val dragAmount = change.position - change.previousPosition
-                                                                currentOffset = change.position
+                                                                val dragAmountDp = dragAmount / density
+                                                                currentOffset = change.position / density
                                                                 
                                                                 if (activeTool == "eraser") {
                                                                     strokes = strokes.filter { stroke ->
@@ -2356,13 +2530,13 @@ fun NoteEditorPane(
                                                                     if (isDraggingSelectedStrokes) {
                                                                         strokes = strokes.map { stroke ->
                                                                             if (stroke in selectedStrokes) {
-                                                                                stroke.copy(points = stroke.points.map { it + dragAmount })
+                                                                                stroke.copy(points = stroke.points.map { it + dragAmountDp })
                                                                             } else stroke
                                                                         }
                                                                         selectedStrokes = selectedStrokes.map { stroke ->
-                                                                            stroke.copy(points = stroke.points.map { it + dragAmount })
+                                                                            stroke.copy(points = stroke.points.map { it + dragAmountDp })
                                                                         }
-                                                                        lassoBounds = lassoBounds?.translate(dragAmount)
+                                                                        lassoBounds = lassoBounds?.translate(dragAmountDp)
                                                                     } else {
                                                                         lassoPath = lassoPath + currentOffset
                                                                     }
@@ -2380,8 +2554,10 @@ fun NoteEditorPane(
                                                                         } else stroke
                                                                     }
                                                                 } else if (activeTool == "laser_pointer") {
-                                                                    lassoPath = lassoPath + currentOffset
-                                                                }
+                                                                     lassoPath = lassoPath + currentOffset
+                                                                 } else if (activeTool == "eyedropper") {
+                                                                     eyedropperPos = currentOffset
+                                                                 }
                                                                 
                                                                 change.consume()
                                                                 dragSuccess = true
@@ -2392,7 +2568,7 @@ fun NoteEditorPane(
                                                             if (activeTool == "pen" || activeTool == "highlighter") {
                                                                 currentStroke?.let { s ->
                                                                     if (s.points.size >= 2) {
-                                                                        val finalPoints = if (isAutoShapeEnabled || holdTriggered) tryFitShape(s.points) else s.points
+                                                                        val finalPoints = if (holdTriggered) s.points else if (isAutoShapeEnabled) tryFitShape(s.points) else s.points
                                                                         strokes = strokes + s.copy(points = finalPoints)
                                                                     }
                                                                 }
@@ -2428,11 +2604,34 @@ fun NoteEditorPane(
                                                                     lassoPath = emptyList()
                                                                 }
                                                             } else if (activeTool == "laser_pointer") {
-                                                                if (lassoPath.size >= 2) {
-                                                                    laserStrokes = laserStrokes + LaserStroke(points = lassoPath, timestamp = System.currentTimeMillis())
-                                                                }
-                                                                lassoPath = emptyList()
-                                                            }
+                                                                 if (lassoPath.size >= 2) {
+                                                                     laserStrokes = laserStrokes + LaserStroke(points = lassoPath, timestamp = System.currentTimeMillis())
+                                                                 }
+                                                                 lassoPath = emptyList()
+                                                             } else if (activeTool == "eyedropper") {
+                                                                 val pickedColor = sampleColorAt(
+                                                                     context = context,
+                                                                     pos = currentOffset,
+                                                                     pageMetadataList = pageMetadataList,
+                                                                     strokes = strokes,
+                                                                     paperColor = paperColor,
+                                                                     pdfPageWidth = pdfPageWidth,
+                                                                     pdfPageHeight = pdfPageHeight
+                                                                 )
+                                                                 if (previousTool == "highlighter") {
+                                                                     currentHighlighterColor = pickedColor
+                                                                     if (pickedColor !in highlighterColors) {
+                                                                         highlighterColors = highlighterColors + pickedColor
+                                                                     }
+                                                                 } else {
+                                                                     currentColor = pickedColor
+                                                                     if (pickedColor !in penColors) {
+                                                                         penColors = penColors + pickedColor
+                                                                     }
+                                                                 }
+                                                                 activeTool = previousTool.ifBlank { "pen" }
+                                                                 eyedropperPos = null
+                                                             }
                                                         } else {
                                                             isDraggingSelectedStrokes = false
                                                             lassoPath = emptyList()
@@ -2453,8 +2652,8 @@ fun NoteEditorPane(
                                             if (activeTool == "keyboard") {
                                                 val newBlock = TextBlock(
                                                     id = nextBlockId,
-                                                    x = offset.x,
-                                                    y = offset.y,
+                                                    x = offset.x / density,
+                                                    y = offset.y / density,
                                                     rotation = 0f,
                                                     text = ""
                                                 )
@@ -2464,7 +2663,7 @@ fun NoteEditorPane(
                                             } else if (activeTool == "lasso") {
                                                 val bounds = lassoBounds
                                                 if (bounds != null) {
-                                                    if (!bounds.contains(offset)) {
+                                                    if (!bounds.contains(offset / density)) {
                                                         selectedStrokes = emptyList()
                                                         lassoBounds = null
                                                     }
@@ -2482,141 +2681,163 @@ fun NoteEditorPane(
                                         .then(activeCanvasModifier)
                                         .then(tapCanvasModifier)
                                 ) {
-                                    // Separator logic: Render Highlighter strokes first
-                                    val highlighterStrokes = strokes.filter { it.color.alpha < 1.0f }
-                                    val penStrokes = strokes.filter { it.color.alpha >= 1.0f }
+                                    withTransform({
+                                        scale(density, density, pivot = androidx.compose.ui.geometry.Offset.Zero)
+                                    }) {
+                                        // Separator logic: Render Highlighter strokes first
+                                        val highlighterStrokes = strokes.filter { it.color.alpha < 1.0f }
+                                        val penStrokes = strokes.filter { it.color.alpha >= 1.0f }
 
-                                    // Draw highlighter strokes
-                                    for (stroke in highlighterStrokes) {
-                                        if (stroke.points.size >= 2) {
+                                        // Draw highlighter strokes
+                                        for (stroke in highlighterStrokes) {
+                                            if (stroke.points.size >= 2) {
+                                                val path = Path().apply {
+                                                    moveTo(stroke.points.first().x, stroke.points.first().y)
+                                                    stroke.points.drop(1).forEach { p ->
+                                                        lineTo(p.x, p.y)
+                                                    }
+                                                }
+                                                drawPath(
+                                                    path = path,
+                                                    color = stroke.color,
+                                                    style = Stroke(
+                                                        width = stroke.width,
+                                                        cap = StrokeCap.Round,
+                                                        join = StrokeJoin.Round
+                                                    )
+                                                )
+                                            }
+                                        }
+
+                                        // Draw pen strokes
+                                        for (stroke in penStrokes) {
+                                            if (stroke.points.size >= 2) {
+                                                val path = Path().apply {
+                                                    moveTo(stroke.points.first().x, stroke.points.first().y)
+                                                    stroke.points.drop(1).forEach { p ->
+                                                        lineTo(p.x, p.y)
+                                                    }
+                                                }
+                                                drawPath(
+                                                    path = path,
+                                                    color = stroke.color,
+                                                    style = Stroke(
+                                                        width = stroke.width,
+                                                        cap = StrokeCap.Round,
+                                                        join = StrokeJoin.Round
+                                                    )
+                                                )
+                                            }
+                                        }
+
+                                        // Current active stroke drawing
+                                        currentStroke?.let { stroke ->
+                                            if (stroke.points.size >= 2) {
+                                                val path = Path().apply {
+                                                    moveTo(stroke.points.first().x, stroke.points.first().y)
+                                                    stroke.points.drop(1).forEach { p ->
+                                                        lineTo(p.x, p.y)
+                                                    }
+                                                }
+                                                drawPath(
+                                                    path = path,
+                                                    color = stroke.color,
+                                                    style = Stroke(
+                                                        width = stroke.width,
+                                                        cap = StrokeCap.Round,
+                                                        join = StrokeJoin.Round
+                                                    )
+                                                )
+                                            }
+                                        }
+
+                                        // Draw lasso temporary path
+                                        if (activeTool == "lasso" && lassoPath.size >= 2) {
                                             val path = Path().apply {
-                                                moveTo(stroke.points.first().x, stroke.points.first().y)
-                                                stroke.points.drop(1).forEach { p ->
+                                                moveTo(lassoPath.first().x, lassoPath.first().y)
+                                                lassoPath.drop(1).forEach { p ->
                                                     lineTo(p.x, p.y)
                                                 }
                                             }
                                             drawPath(
                                                 path = path,
-                                                color = stroke.color,
-                                                style = Stroke(
-                                                    width = stroke.width,
-                                                    cap = StrokeCap.Round,
-                                                    join = StrokeJoin.Round
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    // Draw pen strokes
-                                    for (stroke in penStrokes) {
-                                        if (stroke.points.size >= 2) {
-                                            val path = Path().apply {
-                                                moveTo(stroke.points.first().x, stroke.points.first().y)
-                                                stroke.points.drop(1).forEach { p ->
-                                                    lineTo(p.x, p.y)
-                                                }
-                                            }
-                                            drawPath(
-                                                path = path,
-                                                color = stroke.color,
-                                                style = Stroke(
-                                                    width = stroke.width,
-                                                    cap = StrokeCap.Round,
-                                                    join = StrokeJoin.Round
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    // Current active stroke drawing
-                                    currentStroke?.let { stroke ->
-                                        if (stroke.points.size >= 2) {
-                                            val path = Path().apply {
-                                                moveTo(stroke.points.first().x, stroke.points.first().y)
-                                                stroke.points.drop(1).forEach { p ->
-                                                    lineTo(p.x, p.y)
-                                                }
-                                            }
-                                            drawPath(
-                                                path = path,
-                                                color = stroke.color,
-                                                style = Stroke(
-                                                    width = stroke.width,
-                                                    cap = StrokeCap.Round,
-                                                    join = StrokeJoin.Round
-                                                )
-                                            )
-                                        }
-                                    }
-
-                                    // Draw lasso temporary path
-                                    if (activeTool == "lasso" && lassoPath.size >= 2) {
-                                        val path = Path().apply {
-                                            moveTo(lassoPath.first().x, lassoPath.first().y)
-                                            lassoPath.drop(1).forEach { p ->
-                                                lineTo(p.x, p.y)
-                                            }
-                                        }
-                                        drawPath(
-                                            path = path,
-                                            color = SamNoteOrange.copy(alpha = 0.6f),
-                                            style = Stroke(
-                                                width = 2.dp.toPx(),
-                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
-                                            )
-                                        )
-                                    }
-
-                                    // Draw lasso bounding box
-                                    if (activeTool == "lasso") {
-                                        lassoBounds?.let { bounds ->
-                                            drawRect(
-                                                color = SamNoteOrange,
-                                                topLeft = bounds.topLeft,
-                                                size = bounds.size,
+                                                color = SamNoteOrange.copy(alpha = 0.6f),
                                                 style = Stroke(
                                                     width = 2.dp.toPx(),
-                                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 8f), 0f)
                                                 )
                                             )
                                         }
-                                    }
 
-                                    // Draw laser pointer fading strokes
-                                    val laserNow = System.currentTimeMillis()
-                                    for (laser in laserStrokes) {
-                                        val elapsed = laserNow - laser.timestamp
-                                        val alpha = 1f - (elapsed / 1500f)
-                                        if (alpha > 0f && laser.points.size >= 2) {
-                                            val path = Path().apply {
-                                                moveTo(laser.points.first().x, laser.points.first().y)
-                                                laser.points.drop(1).forEach { p ->
-                                                    lineTo(p.x, p.y)
-                                                }
+                                        // Draw lasso bounding box
+                                        if (activeTool == "lasso") {
+                                            lassoBounds?.let { bounds ->
+                                                drawRect(
+                                                    color = SamNoteOrange,
+                                                    topLeft = bounds.topLeft,
+                                                    size = bounds.size,
+                                                    style = Stroke(
+                                                        width = 2.dp.toPx(),
+                                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                                                    )
+                                                )
                                             }
-                                            drawPath(
-                                                path = path,
-                                                color = Color.Red.copy(alpha = alpha),
-                                                style = Stroke(
-                                                    width = 6f,
-                                                    cap = StrokeCap.Round,
-                                                    join = StrokeJoin.Round
-                                                )
-                                            )
                                         }
-                                    }
 
-                                    // Draw Easy Writing Pad Viewport Rectangle
-                                    if (isEasyWritingPadOpen) {
-                                        drawRect(
-                                            color = SamNoteOrange,
-                                            topLeft = easyWritingViewportOffset,
-                                            size = easyWritingViewportSize,
-                                            style = Stroke(
-                                                width = 2.dp.toPx(),
-                                                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
-                                            )
-                                        )
+                                        // Draw laser pointer fading strokes
+                                         val laserNow = System.currentTimeMillis()
+                                         for (laser in laserStrokes) {
+                                             val elapsed = laserNow - laser.timestamp
+                                             val alpha = 1f - (elapsed / 1500f)
+                                             if (alpha > 0f && laser.points.size >= 2) {
+                                                 val path = Path().apply {
+                                                     moveTo(laser.points.first().x, laser.points.first().y)
+                                                     laser.points.drop(1).forEach { p ->
+                                                         lineTo(p.x, p.y)
+                                                     }
+                                                 }
+                                                 drawPath(
+                                                     path = path,
+                                                     color = Color.Red.copy(alpha = alpha),
+                                                     style = Stroke(
+                                                         width = 6f,
+                                                         cap = StrokeCap.Round,
+                                                         join = StrokeJoin.Round
+                                                     )
+                                                 )
+                                             }
+                                         }
+
+                                         if (activeTool == "eyedropper") {
+                                             eyedropperPos?.let { pos ->
+                                                 val tempColor = sampleColorAt(
+                                                     context = context,
+                                                     pos = pos,
+                                                     pageMetadataList = pageMetadataList,
+                                                     strokes = strokes,
+                                                     paperColor = paperColor,
+                                                     pdfPageWidth = pdfPageWidth,
+                                                     pdfPageHeight = pdfPageHeight
+                                                 )
+                                                 
+                                                 drawCircle(
+                                                     color = Color.Gray.copy(alpha = 0.5f),
+                                                     radius = 30f,
+                                                     center = pos,
+                                                     style = Stroke(width = 2f)
+                                                 )
+                                                 drawCircle(
+                                                     color = tempColor,
+                                                     radius = 28f,
+                                                     center = pos
+                                                 )
+                                                 drawCircle(
+                                                     color = Color.White,
+                                                     radius = 4f,
+                                                     center = pos
+                                                 )
+                                             }
+                                         }
                                     }
                                 }
 
@@ -2626,7 +2847,7 @@ fun NoteEditorPane(
 
                                     Box(
                                         modifier = Modifier
-                                            .offset { IntOffset(block.x.toInt(), block.y.toInt()) }
+                                            .offset { IntOffset((block.x * density).toInt(), (block.y * density).toInt()) }
                                             .graphicsLayer(rotationZ = block.rotation)
                                             .clickable(
                                                 indication = null,
@@ -2643,8 +2864,8 @@ fun NoteEditorPane(
                                                                 textBlocks = textBlocks.map {
                                                                     if (it.id == block.id) {
                                                                         it.copy(
-                                                                            x = it.x + dragAmount.x,
-                                                                            y = it.y + dragAmount.y
+                                                                            x = it.x + dragAmount.x / density,
+                                                                            y = it.y + dragAmount.y / density
                                                                         )
                                                                     } else it
                                                                 }
@@ -2731,6 +2952,38 @@ fun NoteEditorPane(
                                         }
                                     }
                                 }
+
+                                if (isEasyWritingPadOpen && isEditMode) {
+                                    Box(
+                                        modifier = Modifier
+                                            .offset(easyWritingViewportOffset.x.dp, easyWritingViewportOffset.y.dp)
+                                            .size(easyWritingViewportSize.width.dp, easyWritingViewportSize.height.dp)
+                                            .border(2.dp, SamNoteOrange, RoundedCornerShape(4.dp))
+                                            .background(SamNoteOrange.copy(alpha = 0.05f))
+                                            .pointerInput(note?.id) {
+                                                detectDragGestures { change, dragAmount ->
+                                                    change.consume()
+                                                    val newX = (easyWritingViewportOffset.x + dragAmount.x / density).coerceIn(0f, pdfPageWidth - easyWritingViewportSize.width)
+                                                    val newY = (easyWritingViewportOffset.y + dragAmount.y / density).coerceIn(0f, (pdfPageHeight * notePdfPageCount) - easyWritingViewportSize.height)
+                                                    easyWritingViewportOffset = Offset(newX, newY)
+                                                }
+                                            }
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .align(Alignment.TopStart)
+                                                .background(SamNoteOrange, RoundedCornerShape(bottomEnd = 4.dp))
+                                                .padding(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Default.OpenWith,
+                                                contentDescription = "Drag Viewport",
+                                                tint = Color.White,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -2764,6 +3017,137 @@ fun NoteEditorPane(
                 }
             }
         }
+        
+        if (isPageOrganizerOpen) {
+            PageOrganizerSidebar(
+                pageMetadataList = pageMetadataList,
+                notePdfPath = notePdfPath,
+                pdfPageWidth = pdfPageWidth,
+                pdfPageHeight = pdfPageHeight,
+                isPhone = isPhone,
+                pageColorName = pageColorName,
+                pageTemplate = pageTemplate,
+                onJumpToPage = { pageIndex ->
+                    coroutineScope.launch {
+                        val targetDp = pageIndex * pdfPageHeight * currentScale
+                        val targetPx = targetDp * density
+                        verticalScrollState.animateScrollTo(targetPx.toInt())
+                    }
+                },
+                onDeletePage = { pageIndex ->
+                    if (pageIndex >= 0 && pageIndex < pageMetadataList.size && pageMetadataList.size > 1) {
+                        val pageHeight = pdfPageHeight
+                        val yMin = pageIndex * pageHeight
+                        val yMax = (pageIndex + 1) * pageHeight
+                        
+                        strokes = strokes.mapNotNull { stroke ->
+                            val filteredPoints = stroke.points.filter { it.y < yMin || it.y >= yMax }
+                            if (filteredPoints.isEmpty()) {
+                                null
+                            } else {
+                                val shiftedPoints = filteredPoints.map { p ->
+                                    if (p.y >= yMax) Offset(p.x, p.y - pageHeight) else p
+                                }
+                                stroke.copy(points = shiftedPoints)
+                            }
+                        }
+                        
+                        textBlocks = textBlocks.filter { block ->
+                            block.y < yMin || block.y >= yMax
+                        }.map { block ->
+                            if (block.y >= yMax) block.copy(y = block.y - pageHeight) else block
+                        }
+                        
+                        val list = pageMetadataList.toMutableList()
+                        list.removeAt(pageIndex)
+                        pageMetadataList = list
+                    }
+                },
+                onSwapPages = { idx1, idx2 ->
+                    if (idx1 >= 0 && idx1 < pageMetadataList.size && idx2 >= 0 && idx2 < pageMetadataList.size && idx1 != idx2) {
+                        val pageHeight = pdfPageHeight
+                        val yMin1 = idx1 * pageHeight
+                        val yMax1 = (idx1 + 1) * pageHeight
+                        val yMin2 = idx2 * pageHeight
+                        val yMax2 = (idx2 + 1) * pageHeight
+                        
+                        val delta1To2 = (idx2 - idx1) * pageHeight
+                        val delta2To1 = (idx1 - idx2) * pageHeight
+                        
+                        strokes = strokes.map { stroke ->
+                            val newPoints = stroke.points.map { p ->
+                                        if (p.y >= yMin1 && p.y < yMax1) {
+                                            Offset(p.x, p.y + delta1To2)
+                                        } else if (p.y >= yMin2 && p.y < yMax2) {
+                                            Offset(p.x, p.y + delta2To1)
+                                        } else {
+                                            p
+                                        }
+                                    }
+                            stroke.copy(points = newPoints)
+                        }
+                        
+                        textBlocks = textBlocks.map { block ->
+                            if (block.y >= yMin1 && block.y < yMax1) {
+                                block.copy(y = block.y + delta1To2)
+                            } else if (block.y >= yMin2 && block.y < yMax2) {
+                                block.copy(y = block.y + delta2To1)
+                            } else {
+                                block
+                            }
+                        }
+                        
+                        val list = pageMetadataList.toMutableList()
+                        val temp = list[idx1]
+                        list[idx1] = list[idx2]
+                        list[idx2] = temp
+                        pageMetadataList = list
+                    }
+                },
+                onInsertPageBelow = { pageIndex ->
+                    if (pageIndex >= 0 && pageIndex < pageMetadataList.size) {
+                        val atIndex = pageIndex + 1
+                        val pageHeight = pdfPageHeight
+                        val ySplit = atIndex * pageHeight
+                        
+                        strokes = strokes.map { stroke ->
+                            val shiftedPoints = stroke.points.map { p ->
+                                if (p.y >= ySplit) Offset(p.x, p.y + pageHeight) else p
+                            }
+                            stroke.copy(points = shiftedPoints)
+                        }
+                        
+                        textBlocks = textBlocks.map { block ->
+                            if (block.y >= ySplit) block.copy(y = block.y + pageHeight) else block
+                        }
+                        
+                        val list = pageMetadataList.toMutableList()
+                        list.add(atIndex, PageMetadata(pdfPath = null, pdfPageIndex = -1, bgImagePath = null))
+                        pageMetadataList = list
+                    }
+                },
+                onAddBlankPage = {
+                    val list = pageMetadataList.toMutableList()
+                    list.add(PageMetadata(pdfPath = null, pdfPageIndex = -1, bgImagePath = null))
+                    pageMetadataList = list
+                    
+                    coroutineScope.launch {
+                        kotlinx.coroutines.delay(100)
+                        verticalScrollState.animateScrollTo(verticalScrollState.maxValue)
+                    }
+                },
+                onAddImagePage = {
+                    organizerImagePickerLauncher.launch("image/*")
+                },
+                onAddPdfPage = {
+                    organizerPdfPickerLauncher.launch(arrayOf("application/pdf"))
+                },
+                onClose = {
+                    isPageOrganizerOpen = false
+                }
+            )
+        }
+    }
 
         // Easy Writing Pad Window
         if (isEasyWritingPadOpen && isEditMode) {
@@ -2773,15 +3157,62 @@ fun NoteEditorPane(
                 activeTool = activeTool,
                 currentHighlighterColor = currentHighlighterColor,
                 currentHighlighterWidth = currentHighlighterWidth,
-                onZoomStrokeDrawn = { zoomStroke ->
+                onZoomStrokeStart = { startOffset ->
                     undoHistory.add(strokes.toList())
                     redoHistory.clear()
-                    
-                    val mappedPoints = zoomStroke.points.map { p ->
-                        easyWritingViewportOffset + Offset(p.x * easyWritingScale, p.y * easyWritingScale)
+                    val startOffsetDp = startOffset / density
+                    val mappedOffset = easyWritingViewportOffset + Offset(startOffsetDp.x * easyWritingScale, startOffsetDp.y * easyWritingScale)
+                    currentStroke = ColoredStroke(
+                        color = if (activeTool == "highlighter") currentHighlighterColor.copy(alpha = 0.35f) else currentColor,
+                        width = if (activeTool == "highlighter") currentHighlighterWidth else currentWidth,
+                        points = listOf(mappedOffset)
+                    )
+                },
+                onZoomStrokeDrag = { dragOffset ->
+                    currentStroke?.let { s ->
+                        val dragOffsetDp = dragOffset / density
+                        val mappedOffset = easyWritingViewportOffset + Offset(dragOffsetDp.x * easyWritingScale, dragOffsetDp.y * easyWritingScale)
+                        currentStroke = s.copy(points = s.points + mappedOffset)
                     }
-                    val newStroke = zoomStroke.copy(points = mappedPoints)
-                    strokes = strokes + newStroke
+                },
+                onZoomStrokeEnd = { autoAdvance ->
+                    currentStroke?.let { s ->
+                        if (s.points.size >= 2) {
+                            strokes = strokes + s
+                        }
+                    }
+                    currentStroke = null
+                    
+                    if (autoAdvance) {
+                        val shiftX = 160f
+                        val nextX = easyWritingViewportOffset.x + shiftX
+                        if (nextX + easyWritingViewportSize.width > pdfPageWidth) {
+                            val nextY = easyWritingViewportOffset.y + 80f
+                            val maxLimitY = (pdfPageHeight * notePdfPageCount) - easyWritingViewportSize.height
+                            if (nextY <= maxLimitY) {
+                                easyWritingViewportOffset = Offset(20f, nextY)
+                            }
+                        } else {
+                            easyWritingViewportOffset = Offset(nextX, easyWritingViewportOffset.y)
+                        }
+                    }
+                },
+                onShiftLeft = {
+                    easyWritingViewportOffset = Offset(
+                        (easyWritingViewportOffset.x - 80f).coerceAtLeast(20f),
+                        easyWritingViewportOffset.y
+                    )
+                },
+                onShiftRight = {
+                    easyWritingViewportOffset = Offset(
+                        (easyWritingViewportOffset.x + 80f).coerceAtMost(pdfPageWidth - easyWritingViewportSize.width),
+                        easyWritingViewportOffset.y
+                    )
+                },
+                onNewLine = {
+                    val nextY = easyWritingViewportOffset.y + 80f
+                    val maxLimitY = (pdfPageHeight * notePdfPageCount) - easyWritingViewportSize.height
+                    easyWritingViewportOffset = Offset(20f, nextY.coerceAtMost(maxLimitY))
                 }
             )
         }
@@ -2801,6 +3232,30 @@ fun NoteEditorPane(
                     }
                 )
             }
+        }
+
+        if (isPenToTextDialogOpen) {
+            PenToTextDialog(
+                initialText = "",
+                onConfirm = { text ->
+                    if (text.isNotBlank()) {
+                        val newBlock = TextBlock(
+                            id = nextBlockId,
+                            x = penToTextInsertPosition.x,
+                            y = penToTextInsertPosition.y,
+                            rotation = 0f,
+                            text = text
+                        )
+                        nextBlockId++
+                        textBlocks = textBlocks + newBlock
+                        selectedBlockId = newBlock.id
+                    }
+                    isPenToTextDialogOpen = false
+                },
+                onDismiss = {
+                    isPenToTextDialogOpen = false
+                }
+            )
         }
     }
 }
@@ -2833,11 +3288,11 @@ fun DockedDrawingToolbar(
     onEasyWritingPadToggled: (Boolean) -> Unit,
     onCleanUpHandwriting: () -> Unit,
     onOcrClick: () -> Unit,
+    penColors: List<Color>,
+    highlighterColors: List<Color>,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
-    val penColors = listOf(Color.Black, Color(0xFF2196F3), Color(0xFFF44336), Color(0xFF4CAF50), Color(0xFFFFA726))
-    val highlighterColors = listOf(Color(0xFFFFF176), Color(0xFF81C784), Color(0xFFF06292), Color(0xFF64B5F6), Color(0xFFFFB74D))
     val penWidths = listOf(2f, 4f, 8f, 12f)
     val highlighterWidths = listOf(12f, 20f, 32f, 48f)
 
@@ -2929,6 +3384,20 @@ fun DockedDrawingToolbar(
                     imageVector = Icons.Default.Gesture,
                     contentDescription = "Lasso Selection",
                     tint = if (activeTool == "lasso") SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Eyedropper Mode
+            IconButton(
+                onClick = { onToolSelected("eyedropper") },
+                colors = IconButtonDefaults.iconButtonColors(
+                    containerColor = if (activeTool == "eyedropper") SamNoteOrangeLight else Color.Transparent
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Colorize,
+                    contentDescription = "Color Picker",
+                    tint = if (activeTool == "eyedropper") SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
@@ -3278,40 +3747,84 @@ fun EasyWritingPadWindow(
     activeTool: String,
     currentHighlighterColor: Color,
     currentHighlighterWidth: Float,
-    onZoomStrokeDrawn: (ColoredStroke) -> Unit,
+    onZoomStrokeStart: (Offset) -> Unit,
+    onZoomStrokeDrag: (Offset) -> Unit,
+    onZoomStrokeEnd: (Boolean) -> Unit,
+    onShiftLeft: () -> Unit,
+    onShiftRight: () -> Unit,
+    onNewLine: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var activeZoomStroke by remember { mutableStateOf<ColoredStroke?>(null) }
     val zoomColors = if (activeTool == "highlighter") currentHighlighterColor.copy(alpha = 0.35f) else currentColor
     val zoomWidths = if (activeTool == "highlighter") currentHighlighterWidth else currentWidth
+    var hasPointInAutoAdvanceZone by remember { mutableStateOf(false) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .height(200.dp)
+            .height(220.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)))
     ) {
-        // Label header for zoom box
+        // Label header with action buttons
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = "Easy Writing Pad (Enlarged Box)",
+                text = "Easy Writing Pad",
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Bold,
-                color = SamNoteOrange
+                color = SamNoteOrange,
+                modifier = Modifier.padding(start = 4.dp)
             )
-            Text(
-                text = "Writes scaled down inside viewport",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+
+            // Shift and Navigation buttons
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(
+                    onClick = onShiftLeft,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowBackIosNew,
+                        contentDescription = "Shift Viewport Left",
+                        tint = SamNoteOrange,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onShiftRight,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.ArrowForwardIos,
+                        contentDescription = "Shift Viewport Right",
+                        tint = SamNoteOrange,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+
+                IconButton(
+                    onClick = onNewLine,
+                    modifier = Modifier.size(32.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardReturn,
+                        contentDescription = "New Line",
+                        tint = SamNoteOrange,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
         }
 
         // Draw area for Zoom Box
@@ -3320,53 +3833,104 @@ fun EasyWritingPadWindow(
                 .fillMaxWidth()
                 .weight(1f)
                 .background(Color.White)
-                .pointerInput(activeTool) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            activeZoomStroke = ColoredStroke(
-                                color = zoomColors,
-                                width = zoomWidths,
-                                points = listOf(offset)
-                            )
-                        },
-                        onDrag = { change, _ ->
-                            activeZoomStroke?.let { stroke ->
-                                activeZoomStroke = stroke.copy(points = stroke.points + change.position)
-                            }
-                        },
-                        onDragEnd = {
-                            activeZoomStroke?.let { stroke ->
-                                if (stroke.points.size >= 2) {
-                                    onZoomStrokeDrawn(stroke)
-                                }
-                            }
-                            activeZoomStroke = null
-                        },
-                        onDragCancel = {
-                            activeZoomStroke = null
-                        }
-                    )
-                }
         ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                activeZoomStroke?.let { stroke ->
-                    if (stroke.points.size >= 2) {
-                        val path = Path().apply {
-                            moveTo(stroke.points.first().x, stroke.points.first().y)
-                            stroke.points.drop(1).forEach { p ->
-                                lineTo(p.x, p.y)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(activeTool) {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                hasPointInAutoAdvanceZone = offset.x >= size.width * 0.8f
+                                onZoomStrokeStart(offset)
+                                activeZoomStroke = ColoredStroke(
+                                    color = zoomColors,
+                                    width = zoomWidths,
+                                    points = listOf(offset)
+                                )
+                            },
+                            onDrag = { change, _ ->
+                                val pos = change.position
+                                if (pos.x >= size.width * 0.8f) {
+                                    hasPointInAutoAdvanceZone = true
+                                }
+                                onZoomStrokeDrag(pos)
+                                activeZoomStroke?.let { stroke ->
+                                    activeZoomStroke = stroke.copy(points = stroke.points + pos)
+                                }
+                            },
+                            onDragEnd = {
+                                onZoomStrokeEnd(hasPointInAutoAdvanceZone)
+                                activeZoomStroke = null
+                                hasPointInAutoAdvanceZone = false
+                            },
+                            onDragCancel = {
+                                onZoomStrokeEnd(false)
+                                activeZoomStroke = null
+                                hasPointInAutoAdvanceZone = false
                             }
-                        }
-                        drawPath(
-                            path = path,
-                            color = stroke.color,
-                            style = Stroke(
-                                width = stroke.width,
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
                         )
                     }
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val width = size.width
+                    val height = size.height
+                    val autoAdvanceStart = width * 0.8f
+
+                    // Draw active zoom stroke
+                    activeZoomStroke?.let { stroke ->
+                        if (stroke.points.size >= 2) {
+                            val path = Path().apply {
+                                moveTo(stroke.points.first().x, stroke.points.first().y)
+                                stroke.points.drop(1).forEach { p ->
+                                    lineTo(p.x, p.y)
+                                }
+                            }
+                            drawPath(
+                                path = path,
+                                color = stroke.color,
+                                style = Stroke(
+                                    width = stroke.width,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                            )
+                        }
+                    }
+
+                    // Draw auto advance zone boundary dashed line
+                    drawLine(
+                        color = Color.Blue.copy(alpha = 0.2f),
+                        start = Offset(autoAdvanceStart, 0f),
+                        end = Offset(autoAdvanceStart, height),
+                        strokeWidth = 2.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 10f), 0f)
+                    )
+
+                    // Fill auto advance zone
+                    drawRect(
+                        color = Color.Blue.copy(alpha = 0.04f),
+                        topLeft = Offset(autoAdvanceStart, 0f),
+                        size = Size(width - autoAdvanceStart, height)
+                    )
+                }
+
+                // Auto advance overlay label text
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(0.2f)
+                        .align(Alignment.CenterEnd)
+                        .padding(4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "AUTO\nADVANCE",
+                        color = Color.Blue.copy(alpha = 0.25f),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        lineHeight = 12.sp
+                    )
                 }
             }
         }
@@ -3435,6 +3999,39 @@ fun calculatePolygonArea(points: List<Offset>): Float {
     return kotlin.math.abs(area) * 0.5f
 }
 
+fun calculateTriangleArea(p1: Offset, p2: Offset, p3: Offset): Float {
+    return kotlin.math.abs(p1.x * (p2.y - p3.y) + p2.x * (p3.y - p1.y) + p3.x * (p1.y - p2.y)) * 0.5f
+}
+
+fun reduceToKVertices(points: List<Offset>, k: Int): List<Offset> {
+    if (points.size <= k) return points
+    val pts = points.toMutableList()
+    if (pts.size > 1 && pts.first() == pts.last()) {
+        pts.removeAt(pts.lastIndex)
+    }
+    while (pts.size > k) {
+        var minArea = Float.MAX_VALUE
+        var indexToRemove = -1
+        val n = pts.size
+        for (i in 0 until n) {
+            val prev = pts[(i - 1 + n) % n]
+            val curr = pts[i]
+            val next = pts[(i + 1) % n]
+            val area = calculateTriangleArea(prev, curr, next)
+            if (area < minArea) {
+                minArea = area
+                indexToRemove = i
+            }
+        }
+        if (indexToRemove != -1) {
+            pts.removeAt(indexToRemove)
+        } else {
+            break
+        }
+    }
+    return pts + pts.first()
+}
+
 fun tryFitShape(points: List<Offset>): List<Offset> {
     if (points.size < 5) return points
 
@@ -3451,12 +4048,10 @@ fun tryFitShape(points: List<Offset>): List<Offset> {
 
     if (diag < 15f) return points
 
-    // Closure check: if start and end are far apart, it's a straight line
     val dse = kotlin.math.hypot(end.x - start.x, end.y - start.y)
     val isClosed = dse < 0.28f * diag
 
     if (!isClosed) {
-        // Line fit check
         val simplified = ramerDouglasPeucker(points, 0.05f * diag)
         if (simplified.size <= 3) {
             return listOf(start, end)
@@ -3464,23 +4059,17 @@ fun tryFitShape(points: List<Offset>): List<Offset> {
         return points
     }
 
-    // Ensure shape is closed polygon for area calculation
     val closedPoints = if (dse > 0.05f * diag) points + start else points
-
-    val simplified = ramerDouglasPeucker(closedPoints, 0.05f * diag)
-    val vCount = simplified.size // includes start and closing point (so vCount = corners + 1)
+    val simplified = ramerDouglasPeucker(closedPoints, 0.04f * diag)
 
     val aPoly = calculatePolygonArea(closedPoints)
     val aBbox = width * height
     val ratio = if (aBbox > 0f) aPoly / aBbox else 0f
 
-    // Classification based on corners and area ratio
-    if (vCount == 4) {
-        // Triangle (3 corners + 1 closing point)
-        return listOf(simplified[0], simplified[1], simplified[2], simplified[0])
-    } else if (vCount == 5) {
-        // Rectangle (4 corners + 1 closing point)
-        return listOf(
+    return if (ratio < 0.62f) {
+        reduceToKVertices(simplified, 3)
+    } else if (ratio >= 0.80f) {
+        listOf(
             Offset(minX, minY),
             Offset(maxX, minY),
             Offset(maxX, maxY),
@@ -3488,43 +4077,20 @@ fun tryFitShape(points: List<Offset>): List<Offset> {
             Offset(minX, minY)
         )
     } else {
-        // Fallback checks using area ratio
-        if (ratio < 0.65f) {
-            // Triangle fallback
-            if (vCount >= 4) {
-                val step = (simplified.size - 1) / 3
-                val c0 = simplified[0]
-                val c1 = simplified[step.coerceAtLeast(1)]
-                val c2 = simplified[(2 * step).coerceAtLeast(2)]
-                return listOf(c0, c1, c2, c0)
-            }
-            return listOf(start, Offset(minX, maxY), end, start)
-        } else if (ratio >= 0.85f) {
-            // Rectangle fallback
-            return listOf(
-                Offset(minX, minY),
-                Offset(maxX, minY),
-                Offset(maxX, maxY),
-                Offset(minX, maxY),
-                Offset(minX, minY)
-            )
-        } else {
-            // Circle/Oval fitting
-            val cx = (minX + maxX) / 2f
-            val cy = (minY + maxY) / 2f
-            val rx = width / 2f
-            val ry = height / 2f
-            val circlePoints = mutableListOf<Offset>()
-            val segments = 40
-            for (i in 0..segments) {
-                val angle = (i * 2 * kotlin.math.PI / segments)
-                circlePoints.add(Offset(
-                    cx + rx * kotlin.math.cos(angle).toFloat(),
-                    cy + ry * kotlin.math.sin(angle).toFloat()
-                ))
-            }
-            return circlePoints
+        val cx = (minX + maxX) / 2f
+        val cy = (minY + maxY) / 2f
+        val rx = width / 2f
+        val ry = height / 2f
+        val circlePoints = mutableListOf<Offset>()
+        val segments = 40
+        for (i in 0..segments) {
+            val angle = (i * 2 * kotlin.math.PI / segments)
+            circlePoints.add(Offset(
+                cx + rx * kotlin.math.cos(angle).toFloat(),
+                cy + ry * kotlin.math.sin(angle).toFloat()
+            ))
         }
+        circlePoints
     }
 }
 
@@ -3787,4 +4353,448 @@ data class TextBlock(
     val isUnderline: Boolean = false,
     val alignment: String = "Left" // "Left", "Center", "Right"
 )
+
+@Composable
+fun PageOrganizerSidebar(
+    pageMetadataList: List<PageMetadata>,
+    notePdfPath: String?,
+    pdfPageWidth: Float,
+    pdfPageHeight: Float,
+    isPhone: Boolean,
+    pageColorName: String,
+    pageTemplate: String,
+    onJumpToPage: (Int) -> Unit,
+    onDeletePage: (Int) -> Unit,
+    onSwapPages: (Int, Int) -> Unit,
+    onInsertPageBelow: (Int) -> Unit,
+    onAddBlankPage: () -> Unit,
+    onAddImagePage: () -> Unit,
+    onAddPdfPage: () -> Unit,
+    onClose: () -> Unit
+) {
+    val backgroundColor = if (pageColorName == "Charcoal") Color(0xFF1E1E1E) else Color(0xFFF5F5F5)
+    val textColor = if (pageColorName == "Charcoal") Color.White else Color.Black
+    val borderColor = if (pageColorName == "Charcoal") Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.08f)
+
+    Column(
+        modifier = Modifier
+            .width(260.dp)
+            .fillMaxHeight()
+            .background(backgroundColor)
+            .drawBehind {
+                drawLine(
+                    color = borderColor,
+                    start = Offset(0f, 0f),
+                    end = Offset(0f, size.height),
+                    strokeWidth = 1.dp.toPx()
+                )
+            }
+            .padding(vertical = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text(
+                text = "Pages",
+                color = textColor,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold
+            )
+            IconButton(onClick = onClose) {
+                Icon(
+                    imageVector = Icons.Default.Close,
+                    contentDescription = "Close Organizer",
+                    tint = textColor.copy(alpha = 0.7f)
+                )
+            }
+        }
+        
+        HorizontalDivider(color = borderColor)
+        
+        LazyColumn(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            itemsIndexed(pageMetadataList) { index, meta ->
+                PageThumbnailItem(
+                    index = index,
+                    meta = meta,
+                    pdfPageWidth = pdfPageWidth,
+                    pdfPageHeight = pdfPageHeight,
+                    pageColorName = pageColorName,
+                    pageTemplate = pageTemplate,
+                    textColor = textColor,
+                    borderColor = borderColor,
+                    isFirst = index == 0,
+                    isLast = index == pageMetadataList.size - 1,
+                    onJump = { onJumpToPage(index) },
+                    onDelete = { onDeletePage(index) },
+                    onMoveUp = { onSwapPages(index, index - 1) },
+                    onMoveDown = { onSwapPages(index, index + 1) },
+                    onInsertBelow = { onInsertPageBelow(index) }
+                )
+            }
+        }
+        
+        HorizontalDivider(color = borderColor)
+        
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = onAddBlankPage,
+                colors = ButtonDefaults.buttonColors(containerColor = SamNoteOrange),
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Add,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Add Blank Page", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            }
+            
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onAddImagePage,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SamNoteOrange),
+                    border = BorderStroke(1.dp, SamNoteOrange)
+                ) {
+                    Text("Add Image", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+                
+                OutlinedButton(
+                    onClick = onAddPdfPage,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = SamNoteOrange),
+                    border = BorderStroke(1.dp, SamNoteOrange)
+                ) {
+                    Text("Add PDF", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PageThumbnailItem(
+    index: Int,
+    meta: PageMetadata,
+    pdfPageWidth: Float,
+    pdfPageHeight: Float,
+    pageColorName: String,
+    pageTemplate: String,
+    textColor: Color,
+    borderColor: Color,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onJump: () -> Unit,
+    onDelete: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onInsertBelow: () -> Unit
+) {
+    val paperBgColor = when (pageColorName) {
+        "Ivory" -> Color(0xFFFCF9F2)
+        "Soft Yellow" -> Color(0xFFFFFDE7)
+        "Soft Blue" -> Color(0xFFE3F2FD)
+        "Soft Pink" -> Color(0xFFFCE4EC)
+        "Charcoal" -> Color(0xFF212121)
+        else -> Color.White
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
+            .background(paperBgColor, RoundedCornerShape(8.dp))
+            .padding(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Page ${index + 1}",
+                color = textColor,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold
+            )
+            
+            IconButton(
+                onClick = onDelete,
+                modifier = Modifier.size(24.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Delete,
+                    contentDescription = "Delete Page",
+                    tint = Color.Red.copy(alpha = 0.8f),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(6.dp))
+        
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .width(120.dp)
+                .height((120.dp * (pdfPageHeight / pdfPageWidth)))
+                .border(0.5.dp, borderColor)
+                .background(paperBgColor)
+                .clickable { onJump() }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val step = 10.dp.toPx()
+                val lineColor = if (pageColorName == "Charcoal") Color.White.copy(alpha = 0.12f) else Color.Blue.copy(alpha = 0.05f)
+                val width = 0.5.dp.toPx()
+
+                if (pageTemplate == "Ruled") {
+                    val lineCount = (size.height / step).toInt()
+                    for (i in 1..lineCount) {
+                        val y = i * step
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = width
+                        )
+                    }
+                } else if (pageTemplate == "Grid") {
+                    val xCount = (size.width / step).toInt()
+                    val yCount = (size.height / step).toInt()
+                    for (i in 1..xCount) {
+                        val x = i * step
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x, size.height),
+                            strokeWidth = width
+                        )
+                    }
+                    for (i in 1..yCount) {
+                        val y = i * step
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = width
+                        )
+                    }
+                }
+            }
+
+            meta.pdfPath?.let { path ->
+                if (meta.pdfPageIndex >= 0) {
+                    PdfPageImage(
+                        pdfPath = path,
+                        pageIndex = meta.pdfPageIndex,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+
+            meta.bgImagePath?.let { path ->
+                val bmp = remember(path) {
+                    try { BitmapFactory.decodeFile(path) } catch (e: Exception) { null }
+                }
+                bmp?.let {
+                    androidx.compose.foundation.Image(
+                        bitmap = it.asImageBitmap(),
+                        contentDescription = null,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
+        }
+        
+        Spacer(modifier = Modifier.height(8.dp))
+        
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            IconButton(
+                onClick = onMoveUp,
+                enabled = !isFirst,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowUpward,
+                    contentDescription = "Move Up",
+                    tint = if (isFirst) textColor.copy(alpha = 0.2f) else textColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            
+            IconButton(
+                onClick = onMoveDown,
+                enabled = !isLast,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.ArrowDownward,
+                    contentDescription = "Move Down",
+                    tint = if (isLast) textColor.copy(alpha = 0.2f) else textColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+
+            IconButton(
+                onClick = onInsertBelow,
+                modifier = Modifier.size(28.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.AddCircle,
+                    contentDescription = "Insert page below",
+                    tint = SamNoteOrange,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
+    }
+}
+
+private fun samplePdfColor(
+    context: android.content.Context,
+    pdfPath: String,
+    pageIndex: Int,
+    rx: Float,
+    ry: Float,
+    pageWidth: Float,
+    pageHeight: Float
+): Color? {
+    try {
+        val file = java.io.File(pdfPath)
+        if (file.exists()) {
+            val pfd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            val renderer = PdfRenderer(pfd)
+            if (pageIndex >= 0 && pageIndex < renderer.pageCount) {
+                val page = renderer.openPage(pageIndex)
+                val scale = 0.5f
+                val w = (page.width * scale).toInt().coerceAtLeast(1)
+                val h = (page.height * scale).toInt().coerceAtLeast(1)
+                val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                val matrix = android.graphics.Matrix()
+                matrix.postScale(scale, scale)
+                page.render(bmp, null, matrix, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                page.close()
+                renderer.close()
+                pfd.close()
+                
+                val bx = (rx / pageWidth * w).toInt().coerceIn(0, w - 1)
+                val by = (ry / pageHeight * h).toInt().coerceIn(0, h - 1)
+                val pixel = bmp.getPixel(bx, by)
+                bmp.recycle()
+                return Color(pixel)
+            }
+            renderer.close()
+            pfd.close()
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+    return null
+}
+
+private fun sampleImageColor(
+    bgImagePath: String,
+    rx: Float,
+    ry: Float,
+    pageWidth: Float,
+    pageHeight: Float
+): Color? {
+    try {
+        val options = BitmapFactory.Options().apply {
+            inJustDecodeBounds = true
+        }
+        BitmapFactory.decodeFile(bgImagePath, options)
+        val w = options.outWidth
+        val h = options.outHeight
+        if (w > 0 && h > 0) {
+            val sampleOptions = BitmapFactory.Options().apply {
+                inSampleSize = (w / 500).coerceAtLeast(1)
+            }
+            val bmp = BitmapFactory.decodeFile(bgImagePath, sampleOptions) ?: return null
+            val bx = (rx / pageWidth * bmp.width).toInt().coerceIn(0, bmp.width - 1)
+            val by = (ry / pageHeight * bmp.height).toInt().coerceIn(0, bmp.height - 1)
+            val pixel = bmp.getPixel(bx, by)
+            bmp.recycle()
+            return Color(pixel)
+        }
+    } catch (e: Exception) {
+        e.printStackTrace()
+    }
+    return null
+}
+
+private fun sampleColorAt(
+    context: android.content.Context,
+    pos: Offset,
+    pageMetadataList: List<PageMetadata>,
+    strokes: List<ColoredStroke>,
+    paperColor: Color,
+    pdfPageWidth: Float,
+    pdfPageHeight: Float
+): Color {
+    val x = pos.x
+    val y = pos.y
+    
+    // 1. Check strokes (in reverse order)
+    for (stroke in strokes.asReversed()) {
+        val threshold = stroke.width + 12f
+        val isNear = stroke.points.any { p ->
+            val dx = p.x - x
+            val dy = p.y - y
+            dx * dx + dy * dy < threshold * threshold
+        }
+        if (isNear) {
+            return stroke.color
+        }
+    }
+    
+    // Determine page index
+    val pageIndex = (y / pdfPageHeight).toInt().coerceIn(0, pageMetadataList.size - 1)
+    val rx = x
+    val ry = y % pdfPageHeight
+    val meta = pageMetadataList.getOrNull(pageIndex)
+    
+    if (meta != null) {
+        // 2. Check bg image
+        meta.bgImagePath?.let { path ->
+            val c = sampleImageColor(path, rx, ry, pdfPageWidth, pdfPageHeight)
+            if (c != null) return c
+        }
+        // 3. Check bg pdf
+        meta.pdfPath?.let { path ->
+            val c = samplePdfColor(context, path, meta.pdfPageIndex, rx, ry, pdfPageWidth, pdfPageHeight)
+            if (c != null) return c
+        }
+    }
+    
+    // Fallback to paper color
+    return paperColor
+}
 

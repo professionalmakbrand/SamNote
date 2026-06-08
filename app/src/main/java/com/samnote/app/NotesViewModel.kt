@@ -193,6 +193,32 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
         _currentNote.value = note
     }
 
+    suspend fun importPdf(
+        title: String,
+        folder: String,
+        pdfFilePath: String,
+        pdfPageCount: Int
+    ): NoteEntity {
+        val now = System.currentTimeMillis()
+        val newNote = NoteEntity(
+            title = title,
+            content = "",
+            folder = folder,
+            isPinned = false,
+            createdAt = now,
+            updatedAt = now,
+            hasDrawing = false,
+            drawingData = null,
+            pdfFilePath = pdfFilePath,
+            pdfPageCount = pdfPageCount,
+            imageFilePath = null
+        )
+        val newId = noteDao.insertNote(newNote)
+        val finalNote = newNote.copy(id = newId)
+        _currentNote.value = finalNote
+        return finalNote
+    }
+
     fun clearCurrentNote() {
         _currentNote.value = null
     }
