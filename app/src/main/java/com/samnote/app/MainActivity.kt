@@ -1,4 +1,4 @@
-package com.samnote.app
+﻿package com.samnote.app
 
 import android.os.Bundle
 import android.content.Context
@@ -81,6 +81,111 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.toArgb
+
+
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawColoredStroke(stroke: ColoredStroke) {
+    if (stroke.points.isEmpty()) return
+    
+    when (stroke.penType) {
+        "pencil" -> {
+            if (stroke.points.size >= 2) {
+                val path = Path().apply {
+                    moveTo(stroke.points.first().x, stroke.points.first().y)
+                    stroke.points.drop(1).forEach { p ->
+                        lineTo(p.x, p.y)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = stroke.color.copy(alpha = stroke.color.alpha * 0.45f),
+                    style = Stroke(
+                        width = stroke.width,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+        }
+        "calligraphy" -> {
+            val angleRad = Math.toRadians(-45.0)
+            val cosAngle = kotlin.math.cos(angleRad).toFloat()
+            val sinAngle = kotlin.math.sin(angleRad).toFloat()
+            val halfW = stroke.width / 2f
+            val dx = cosAngle * halfW
+            val dy = sinAngle * halfW
+
+            if (stroke.points.size == 1) {
+                val p = stroke.points[0]
+                drawLine(
+                    color = stroke.color,
+                    start = Offset(p.x - dx, p.y - dy),
+                    end = Offset(p.x + dx, p.y + dy),
+                    strokeWidth = 2f
+                )
+            } else {
+                val path = Path()
+                val n = stroke.points.size
+                val topPoints = ArrayList<Offset>(n)
+                val bottomPoints = ArrayList<Offset>(n)
+                for (p in stroke.points) {
+                    topPoints.add(Offset(p.x + dx, p.y + dy))
+                    bottomPoints.add(Offset(p.x - dx, p.y - dy))
+                }
+                path.moveTo(topPoints[0].x, topPoints[0].y)
+                for (i in 1 until n) {
+                    path.lineTo(topPoints[i].x, topPoints[i].y)
+                }
+                path.lineTo(bottomPoints[n-1].x, bottomPoints[n-1].y)
+                for (i in n - 2 downTo 0) {
+                    path.lineTo(bottomPoints[i].x, bottomPoints[i].y)
+                }
+                path.close()
+                drawPath(path = path, color = stroke.color, style = androidx.compose.ui.graphics.drawscope.Fill)
+            }
+        }
+        "fountain" -> {
+            if (stroke.points.size == 1) {
+                drawCircle(color = stroke.color, radius = stroke.width / 2f, center = stroke.points[0])
+            } else {
+                for (i in 0 until stroke.points.size - 1) {
+                    val p1 = stroke.points[i]
+                    val p2 = stroke.points[i+1]
+                    val dx = p2.x - p1.x
+                    val dy = p2.y - p1.y
+                    val dist = kotlin.math.sqrt(dx * dx + dy * dy)
+                    val factor = (1.4f - (dist / 12f)).coerceIn(0.25f, 1.6f)
+                    val segmentWidth = stroke.width * factor
+                    drawLine(
+                        color = stroke.color,
+                        start = p1,
+                        end = p2,
+                        strokeWidth = segmentWidth,
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+        }
+        else -> { // "pen" or "highlighter" (rendered with normal round stroke)
+            if (stroke.points.size >= 2) {
+                val path = Path().apply {
+                    moveTo(stroke.points.first().x, stroke.points.first().y)
+                    stroke.points.drop(1).forEach { p ->
+                        lineTo(p.x, p.y)
+                    }
+                }
+                drawPath(
+                    path = path,
+                    color = stroke.color,
+                    style = Stroke(
+                        width = stroke.width,
+                        cap = StrokeCap.Round,
+                        join = StrokeJoin.Round
+                    )
+                )
+            }
+        }
+    }
+}
 
 
 class MainActivity : ComponentActivity() {
@@ -1261,6 +1366,169 @@ fun PenToTextDialog(
 }
 
 @Composable
+fun PenSettingsDialog(
+    currentType: String,
+    onTypeSelected: (String) -> Unit,
+    currentSize: Float,
+    onSizeSelected: (Float) -> Unit,
+    currentColor: Color,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = onDismiss,
+                colors = ButtonDefaults.textButtonColors(contentColor = SamNoteOrange)
+            ) {
+                Text("Done", fontWeight = FontWeight.Bold)
+            }
+        },
+        title = {
+            Text("Pen Settings", fontWeight = FontWeight.Bold)
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Live preview card
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .background(
+                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                            shape = RoundedCornerShape(8.dp)
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp)) {
+                        val centerY = size.height / 2f
+                        val startX = 0f
+                        val endX = size.width
+
+                        // We can simulate drawing a stroke of the selected type
+                        val points = mutableListOf<Offset>()
+                        val steps = 40
+                        for (i in 0..steps) {
+                            val x = startX + (endX - startX) * (i.toFloat() / steps)
+                            val y = centerY + kotlin.math.sin(i.toFloat() * 0.3f) * 4f
+                            points.add(Offset(x, y))
+                        }
+                        
+                        val dummyStroke = ColoredStroke(
+                            color = currentColor,
+                            width = currentSize,
+                            points = points,
+                            penType = currentType
+                        )
+                        drawColoredStroke(dummyStroke)
+                    }
+                }
+
+                // Pen type selector
+                Text(
+                    text = "Pen Type",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.align(Alignment.Start)
+                )
+                
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val penTypes = listOf(
+                        Triple("pen", "Pen", Icons.Default.Brush),
+                        Triple("pencil", "Pencil", Icons.Default.Create),
+                        Triple("calligraphy", "Calligraphy", Icons.Default.Gesture),
+                        Triple("fountain", "Fountain", Icons.Default.Edit)
+                    )
+                    
+                    penTypes.forEach { (type, label, icon) ->
+                        val isSelected = currentType == type
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .background(
+                                    color = if (isSelected) SamNoteOrangeLight else MaterialTheme.colorScheme.surface,
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .border(
+                                    width = 1.5.dp,
+                                    color = if (isSelected) SamNoteOrange else MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable { onTypeSelected(type) }
+                                .padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = label,
+                                    tint = if (isSelected) SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Text(
+                                    text = label,
+                                    fontSize = 10.sp,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (isSelected) SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Thickness / Size selection
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Thickness",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    val sizeText = if (currentSize % 1f == 0f) "${currentSize.toInt()}" else "%.1f".format(currentSize)
+                    Text(
+                        text = sizeText,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SamNoteOrange
+                    )
+                }
+
+                Slider(
+                    value = currentSize,
+                    onValueChange = { onSizeSelected(it) },
+                    valueRange = 0.2f..15f,
+                    colors = SliderDefaults.colors(
+                        thumbColor = SamNoteOrange,
+                        activeTrackColor = SamNoteOrange,
+                        inactiveTrackColor = MaterialTheme.colorScheme.outlineVariant
+                    )
+                )
+            }
+        }
+    )
+}
+
+@Composable
 fun NoteEditorPane(
     note: NoteEntity?,
     isPhone: Boolean,
@@ -1340,6 +1608,10 @@ fun NoteEditorPane(
     var activeTool by remember { mutableStateOf("pen") } // "keyboard", "pen", "highlighter", "eraser", "lasso", "style_brush", "laser_pointer"
     var currentColor by remember { mutableStateOf(Color.Black) }
     var currentWidth by remember { mutableStateOf(4f) }
+    var activePenType by remember {
+        mutableStateOf(prefs.getString("active_pen_type", "pen") ?: "pen")
+    }
+    var isPenSettingsDialogOpen by remember { mutableStateOf(false) }
 
     // Highlighter settings
     var currentHighlighterColor by remember { mutableStateOf(Color(0xFFFFF176)) }
@@ -2006,7 +2278,9 @@ fun NoteEditorPane(
                     }
                 },
                 penColors = penColors,
-                highlighterColors = highlighterColors
+                highlighterColors = highlighterColors,
+                activePenType = activePenType,
+                onPenSettingsRequested = { isPenSettingsDialogOpen = true }
             )
         }
 
@@ -2371,7 +2645,7 @@ fun NoteEditorPane(
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
-                                                        text = "↘",
+                                                        text = "â†˜",
                                                         color = Color.White,
                                                         fontSize = 12.sp,
                                                         fontWeight = FontWeight.Bold
@@ -2685,71 +2959,27 @@ fun NoteEditorPane(
                                         scale(density, density, pivot = androidx.compose.ui.geometry.Offset.Zero)
                                     }) {
                                         // Separator logic: Render Highlighter strokes first
-                                        val highlighterStrokes = strokes.filter { it.color.alpha < 1.0f }
-                                        val penStrokes = strokes.filter { it.color.alpha >= 1.0f }
+                                        val highlighterStrokes = strokes.filter {
+                                            it.penType == "highlighter" || (it.penType == "pen" && it.color.alpha < 1.0f)
+                                        }
+                                        val penStrokes = strokes.filter {
+                                            it.penType != "highlighter" && !(it.penType == "pen" && it.color.alpha < 1.0f)
+                                        }
 
                                         // Draw highlighter strokes
                                         for (stroke in highlighterStrokes) {
-                                            if (stroke.points.size >= 2) {
-                                                val path = Path().apply {
-                                                    moveTo(stroke.points.first().x, stroke.points.first().y)
-                                                    stroke.points.drop(1).forEach { p ->
-                                                        lineTo(p.x, p.y)
-                                                    }
-                                                }
-                                                drawPath(
-                                                    path = path,
-                                                    color = stroke.color,
-                                                    style = Stroke(
-                                                        width = stroke.width,
-                                                        cap = StrokeCap.Round,
-                                                        join = StrokeJoin.Round
-                                                    )
-                                                )
-                                            }
+                                            drawColoredStroke(stroke)
                                         }
 
                                         // Draw pen strokes
                                         for (stroke in penStrokes) {
-                                            if (stroke.points.size >= 2) {
-                                                val path = Path().apply {
-                                                    moveTo(stroke.points.first().x, stroke.points.first().y)
-                                                    stroke.points.drop(1).forEach { p ->
-                                                        lineTo(p.x, p.y)
-                                                    }
-                                                }
-                                                drawPath(
-                                                    path = path,
-                                                    color = stroke.color,
-                                                    style = Stroke(
-                                                        width = stroke.width,
-                                                        cap = StrokeCap.Round,
-                                                        join = StrokeJoin.Round
-                                                    )
-                                                )
-                                            }
+                                            drawColoredStroke(stroke)
                                         }
 
-                                        // Current active stroke drawing
-                                        currentStroke?.let { stroke ->
-                                            if (stroke.points.size >= 2) {
-                                                val path = Path().apply {
-                                                    moveTo(stroke.points.first().x, stroke.points.first().y)
-                                                    stroke.points.drop(1).forEach { p ->
-                                                        lineTo(p.x, p.y)
-                                                    }
-                                                }
-                                                drawPath(
-                                                    path = path,
-                                                    color = stroke.color,
-                                                    style = Stroke(
-                                                        width = stroke.width,
-                                                        cap = StrokeCap.Round,
-                                                        join = StrokeJoin.Round
-                                                    )
-                                                )
-                                            }
-                                        }
+                                         // Current active stroke drawing
+                                         currentStroke?.let { stroke ->
+                                             drawColoredStroke(stroke)
+                                         }
 
                                         // Draw lasso temporary path
                                         if (activeTool == "lasso" && lassoPath.size >= 2) {
@@ -2942,7 +3172,7 @@ fun NoteEditorPane(
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
-                                                        text = "⤾",
+                                                        text = "â¤¾",
                                                         color = Color.White,
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold
@@ -3155,6 +3385,7 @@ fun NoteEditorPane(
                 currentColor = currentColor,
                 currentWidth = currentWidth,
                 activeTool = activeTool,
+                activePenType = activePenType,
                 currentHighlighterColor = currentHighlighterColor,
                 currentHighlighterWidth = currentHighlighterWidth,
                 onZoomStrokeStart = { startOffset ->
@@ -3165,7 +3396,8 @@ fun NoteEditorPane(
                     currentStroke = ColoredStroke(
                         color = if (activeTool == "highlighter") currentHighlighterColor.copy(alpha = 0.35f) else currentColor,
                         width = if (activeTool == "highlighter") currentHighlighterWidth else currentWidth,
-                        points = listOf(mappedOffset)
+                        points = listOf(mappedOffset),
+                        penType = if (activeTool == "highlighter") "highlighter" else activePenType
                     )
                 },
                 onZoomStrokeDrag = { dragOffset ->
@@ -3257,6 +3489,24 @@ fun NoteEditorPane(
                 }
             )
         }
+
+        if (isPenSettingsDialogOpen) {
+            PenSettingsDialog(
+                currentType = activePenType,
+                onTypeSelected = { type ->
+                    activePenType = type
+                    prefs.edit().putString("active_pen_type", type).apply()
+                },
+                currentSize = currentWidth,
+                onSizeSelected = { size ->
+                    currentWidth = size
+                },
+                currentColor = currentColor,
+                onDismiss = {
+                    isPenSettingsDialogOpen = false
+                }
+            )
+        }
     }
 }
 
@@ -3290,6 +3540,8 @@ fun DockedDrawingToolbar(
     onOcrClick: () -> Unit,
     penColors: List<Color>,
     highlighterColors: List<Color>,
+    activePenType: String,
+    onPenSettingsRequested: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val scrollState = rememberScrollState()
@@ -3332,14 +3584,28 @@ fun DockedDrawingToolbar(
             }
 
             // Pen Mode
+            var lastPenClickTime by remember { mutableStateOf(0L) }
             IconButton(
-                onClick = { onToolSelected("pen") },
+                onClick = {
+                    val currentTime = System.currentTimeMillis()
+                    if (currentTime - lastPenClickTime < 300L) {
+                        onPenSettingsRequested()
+                    } else {
+                        onToolSelected("pen")
+                    }
+                    lastPenClickTime = currentTime
+                },
                 colors = IconButtonDefaults.iconButtonColors(
                     containerColor = if (activeTool == "pen") SamNoteOrangeLight else Color.Transparent
                 )
             ) {
                 Icon(
-                    imageVector = Icons.Default.Brush,
+                    imageVector = when (activePenType) {
+                        "pencil" -> Icons.Default.Create
+                        "calligraphy" -> Icons.Default.Gesture
+                        "fountain" -> Icons.Default.Edit
+                        else -> Icons.Default.Brush
+                    },
                     contentDescription = "Pen Mode",
                     tint = if (activeTool == "pen") SamNoteOrange else MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -3696,7 +3962,7 @@ fun FormattingToolbar(
 
                 // Bullet Button
                 IconButton(
-                    onClick = { onBlockChanged(block.copy(text = block.text + "\n• ")) }
+                    onClick = { onBlockChanged(block.copy(text = block.text + "\nâ€¢ ")) }
                 ) {
                     Icon(
                         imageVector = Icons.Default.FormatListBulleted,
@@ -3745,6 +4011,7 @@ fun EasyWritingPadWindow(
     currentColor: Color,
     currentWidth: Float,
     activeTool: String,
+    activePenType: String,
     currentHighlighterColor: Color,
     currentHighlighterWidth: Float,
     onZoomStrokeStart: (Offset) -> Unit,
@@ -3837,7 +4104,7 @@ fun EasyWritingPadWindow(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .pointerInput(activeTool) {
+                    .pointerInput(activeTool, activePenType) {
                         detectDragGestures(
                             onDragStart = { offset ->
                                 hasPointInAutoAdvanceZone = offset.x >= size.width * 0.8f
@@ -3845,7 +4112,8 @@ fun EasyWritingPadWindow(
                                 activeZoomStroke = ColoredStroke(
                                     color = zoomColors,
                                     width = zoomWidths,
-                                    points = listOf(offset)
+                                    points = listOf(offset),
+                                    penType = if (activeTool == "highlighter") "highlighter" else activePenType
                                 )
                             },
                             onDrag = { change, _ ->
@@ -3878,23 +4146,7 @@ fun EasyWritingPadWindow(
 
                     // Draw active zoom stroke
                     activeZoomStroke?.let { stroke ->
-                        if (stroke.points.size >= 2) {
-                            val path = Path().apply {
-                                moveTo(stroke.points.first().x, stroke.points.first().y)
-                                stroke.points.drop(1).forEach { p ->
-                                    lineTo(p.x, p.y)
-                                }
-                            }
-                            drawPath(
-                                path = path,
-                                color = stroke.color,
-                                style = Stroke(
-                                    width = stroke.width,
-                                    cap = StrokeCap.Round,
-                                    join = StrokeJoin.Round
-                                )
-                            )
-                        }
+                        drawColoredStroke(stroke)
                     }
 
                     // Draw auto advance zone boundary dashed line

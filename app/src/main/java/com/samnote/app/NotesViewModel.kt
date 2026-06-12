@@ -284,9 +284,9 @@ class NotesViewModel(application: Application) : AndroidViewModel(application) {
                     updatedAt = now,
                     hasDrawing = !drawingData.isNullOrBlank(),
                     drawingData = drawingData,
-                    pdfFilePath = pdfFilePath ?: existing.pdfFilePath,
-                    pdfPageCount = pdfPageCount ?: existing.pdfPageCount,
-                    imageFilePath = imageFilePath ?: existing.imageFilePath
+                    pdfFilePath = pdfFilePath,
+                    pdfPageCount = pdfPageCount,
+                    imageFilePath = imageFilePath
                 )
                 noteDao.updateNote(updated)
                 _currentNote.value = updated
