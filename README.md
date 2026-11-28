@@ -4,7 +4,7 @@
 
 # Sam Note
 
-**A modern, feature-rich Android note-taking, handwriting, and PDF annotation app built with Jetpack Compose.**
+**An open-source Samsung Notes clone & reverse-engineered experience for Android, built with Jetpack Compose.**
 
 [![Android](https://img.shields.io/badge/Platform-Android-3DDC84?logo=android&logoColor=white)](https://developer.android.com)
 [![Kotlin](https://img.shields.io/badge/Kotlin-2.2.10-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org)
@@ -18,7 +18,7 @@
 
 ## ✨ Overview
 
-**Sam Note** is an intuitive Android note-taking application inspired by classic stylus-first notebooks. Whether you are jotting down quick ideas, sketching diagrams, annotating multi-page PDFs, or organizing study notes into color-coded folders, Sam Note combines rich text, expressive handwriting tools, and local persistence in a clean Material 3 interface.
+**Sam Note** is an open-source **Samsung Notes clone** built from the ground up in Kotlin and Jetpack Compose—designed to replicate and reverse-engineer the beloved Samsung Notes experience for any Android device. Whether you are jotting down quick ideas, sketching diagrams, annotating multi-page PDFs, or organizing study notes into color-coded folders, Sam Note brings the familiar Samsung Notes workflow—rich text, expressive stylus-first handwriting tools, Easy Writing Pad, and local persistence—into a clean Material 3 app.
 
 ---
 
