@@ -12,7 +12,20 @@
 [![Min SDK](https://img.shields.io/badge/Min%20SDK-24%20(Android%207.0)-orange)](https://developer.android.com/about/versions/nougat)
 [![Target SDK](https://img.shields.io/badge/Target%20SDK-36-blue)](https://developer.android.com)
 
+<br/>
+
+[![Download APK](https://img.shields.io/badge/Download%20APK-v1.0-3DDC84?style=for-the-badge&logo=android&logoColor=white)](https://github.com/professionalmakbrand/SamNote/releases/download/v1.0/app-release.apk)
+
 </div>
+
+---
+
+## 📥 Download & Install
+
+Don't want to compile from source? Download the ready-to-use universal APK directly:
+
+- 👉 **[Download Sam Note v1.0 APK](https://github.com/professionalmakbrand/SamNote/releases/download/v1.0/app-release.apk)** *(Android 7.0+ / All devices)*
+- Open the downloaded `.apk` on your Android phone or tablet and allow **"Install from unknown sources"** if prompted.
 
 ---
 
